@@ -272,6 +272,289 @@ def draw_board(surface, rect, state, snake_rgb):
     pygame.draw.rect(surface, border_color, rect, width=2, border_radius=16)
 
 
+# Draws a crisp heart shape (filled for active life, outlined for lost life)
+def draw_heart(surface, cx, cy, size, filled, color, empty_color):
+    r = max(4, int(size * 0.28))
+    left_c = (cx - r + 1, cy - r // 2)
+    right_c = (cx + r - 1, cy - r // 2)
+    bottom = (cx, cy + int(size * 0.45))
+
+    if filled:
+        pygame.draw.circle(surface, color, left_c, r)
+        pygame.draw.circle(surface, color, right_c, r)
+        points = [
+            (cx - int(size * 0.50), cy - r // 4),
+            (cx + int(size * 0.50), cy - r // 4),
+            bottom,
+        ]
+        pygame.draw.polygon(surface, color, points)
+    else:
+        outline = [
+            bottom,
+            (cx - int(size * 0.48), cy - r // 4),
+            (cx - int(size * 0.44), cy - r),
+            (cx - r // 2, cy - int(r * 1.35)),
+            (cx, cy - r // 3),
+            (cx + r // 2, cy - int(r * 1.35)),
+            (cx + int(size * 0.44), cy - r),
+            (cx + int(size * 0.48), cy - r // 4),
+        ]
+        pygame.draw.polygon(surface, empty_color, outline, width=2)
+
+
+# Editable text box with cursor, mouse click/drag highlight, and copy/paste
+class TextInput:
+    def __init__(self, text="", max_length=18):
+        self.text = text[:max_length]
+        self.max_length = max_length
+        self.cursor = len(self.text)
+        self.select_anchor = None
+        self.focused = False
+        self.dragging = False
+        self.last_click_time = 0.0
+        self.last_rect = pygame.Rect(0, 0, 0, 0)
+        self.text_x = 0
+
+    def set_text(self, text, select_all=False):
+        self.text = str(text)[: self.max_length]
+        self.cursor = len(self.text)
+        if select_all and len(self.text) > 0:
+            self.select_anchor = 0
+        else:
+            self.select_anchor = None
+        self.dragging = False
+
+    def get_selection(self):
+        if self.select_anchor is None or self.select_anchor == self.cursor:
+            return None, None
+        start = min(self.select_anchor, self.cursor)
+        end = max(self.select_anchor, self.cursor)
+        return start, end
+
+    def select_all(self):
+        self.select_anchor = 0
+        self.cursor = len(self.text)
+
+    def delete_selection(self):
+        start, end = self.get_selection()
+        if start is None:
+            return False
+        self.text = self.text[:start] + self.text[end:]
+        self.cursor = start
+        self.select_anchor = None
+        return True
+
+    def index_from_x(self, mouse_x, font):
+        rel_x = mouse_x - self.text_x
+        if rel_x <= 0:
+            return 0
+        best = len(self.text)
+        for i in range(len(self.text) + 1):
+            width = font.size(self.text[:i])[0]
+            if width >= rel_x:
+                if i > 0:
+                    prev_width = font.size(self.text[: i - 1])[0]
+                    if rel_x - prev_width < width - rel_x:
+                        return i - 1
+                return i
+        return best
+
+    def handle_mouse_down(self, pos, font):
+        if not self.last_rect.collidepoint(pos):
+            self.focused = False
+            self.dragging = False
+            self.select_anchor = None
+            return False
+
+        now = time.time()
+        self.focused = True
+        idx = self.index_from_x(pos[0], font)
+
+        # Double-click highlights the whole name
+        if now - self.last_click_time < 0.35:
+            self.select_all()
+            self.dragging = False
+        else:
+            self.cursor = idx
+            self.select_anchor = idx
+            self.dragging = True
+
+        self.last_click_time = now
+        return True
+
+    def handle_mouse_drag(self, pos, font):
+        if self.dragging and self.focused:
+            self.cursor = self.index_from_x(pos[0], font)
+
+    def handle_mouse_up(self):
+        self.dragging = False
+        if self.select_anchor == self.cursor:
+            self.select_anchor = None
+
+    def copy_selection(self):
+        start, end = self.get_selection()
+        if start is None:
+            return
+        try:
+            if not pygame.scrap.get_init():
+                pygame.scrap.init()
+            pygame.scrap.put(pygame.SCRAP_TEXT, self.text[start:end].encode("utf-8"))
+        except Exception:
+            pass
+
+    def paste_clipboard(self):
+        try:
+            if not pygame.scrap.get_init():
+                pygame.scrap.init()
+            raw = pygame.scrap.get(pygame.SCRAP_TEXT)
+            if not raw:
+                return False
+            pasted = raw.decode("utf-8", errors="ignore").replace("\x00", "")
+            pasted = "".join(ch for ch in pasted if ch.isprintable())
+            if pasted == "":
+                return False
+            self.delete_selection()
+            space_left = self.max_length - len(self.text)
+            if space_left <= 0:
+                return False
+            chunk = pasted[:space_left]
+            self.text = self.text[: self.cursor] + chunk + self.text[self.cursor :]
+            self.cursor = self.cursor + len(chunk)
+            return True
+        except Exception:
+            return False
+
+    def handle_key(self, event):
+        mods = pygame.key.get_mods()
+        ctrl = bool(mods & (pygame.KMOD_CTRL | pygame.KMOD_META))
+        shift = bool(mods & pygame.KMOD_SHIFT)
+
+        # Ctrl+A highlights all text
+        if ctrl and event.key == pygame.K_a:
+            self.select_all()
+            return True
+        if ctrl and event.key == pygame.K_c:
+            self.copy_selection()
+            return True
+        if ctrl and event.key == pygame.K_x:
+            self.copy_selection()
+            return self.delete_selection()
+        if ctrl and event.key == pygame.K_v:
+            return self.paste_clipboard()
+
+        if event.key == pygame.K_LEFT:
+            if shift:
+                if self.select_anchor is None:
+                    self.select_anchor = self.cursor
+                if self.cursor > 0:
+                    self.cursor = self.cursor - 1
+            else:
+                start, _ = self.get_selection()
+                if start is not None:
+                    self.cursor = start
+                elif self.cursor > 0:
+                    self.cursor = self.cursor - 1
+                self.select_anchor = None
+            return True
+
+        if event.key == pygame.K_RIGHT:
+            if shift:
+                if self.select_anchor is None:
+                    self.select_anchor = self.cursor
+                if self.cursor < len(self.text):
+                    self.cursor = self.cursor + 1
+            else:
+                _, end = self.get_selection()
+                if end is not None:
+                    self.cursor = end
+                elif self.cursor < len(self.text):
+                    self.cursor = self.cursor + 1
+                self.select_anchor = None
+            return True
+
+        if event.key == pygame.K_HOME:
+            if shift:
+                if self.select_anchor is None:
+                    self.select_anchor = self.cursor
+            else:
+                self.select_anchor = None
+            self.cursor = 0
+            return True
+
+        if event.key == pygame.K_END:
+            if shift:
+                if self.select_anchor is None:
+                    self.select_anchor = self.cursor
+            else:
+                self.select_anchor = None
+            self.cursor = len(self.text)
+            return True
+
+        if event.key == pygame.K_BACKSPACE:
+            if self.delete_selection():
+                return True
+            if self.cursor > 0:
+                self.text = self.text[: self.cursor - 1] + self.text[self.cursor :]
+                self.cursor = self.cursor - 1
+                return True
+            return False
+
+        if event.key == pygame.K_DELETE:
+            if self.delete_selection():
+                return True
+            if self.cursor < len(self.text):
+                self.text = self.text[: self.cursor] + self.text[self.cursor + 1 :]
+                return True
+            return False
+
+        if not ctrl and event.unicode and event.unicode.isprintable():
+            self.delete_selection()
+            if len(self.text) < self.max_length:
+                self.text = self.text[: self.cursor] + event.unicode + self.text[self.cursor :]
+                self.cursor = self.cursor + 1
+                return True
+
+        return False
+
+    def draw(self, surface, rect, font, placeholder, border_color, accent_rgb, radius=24, pad_x=20):
+        self.last_rect = rect
+        self.text_x = rect.x + pad_x
+
+        pygame.draw.rect(surface, (20, 20, 20), rect, border_radius=radius)
+        pygame.draw.rect(surface, border_color, rect, width=2 if self.focused else 1, border_radius=radius)
+
+        text_y = rect.centery - font.get_height() // 2
+
+        if self.text == "" and not self.focused:
+            p_surf = font.render(placeholder, True, TEXT_MUTED)
+            surface.blit(p_surf, (self.text_x, text_y))
+            return
+
+        if self.text == "":
+            p_surf = font.render(placeholder, True, (110, 110, 110))
+            surface.blit(p_surf, (self.text_x, text_y))
+
+        # Highlight background behind selected text
+        start, end = self.get_selection()
+        if start is not None and end is not None:
+            sx = self.text_x + font.size(self.text[:start])[0]
+            ex = self.text_x + font.size(self.text[:end])[0]
+            hl_rect = pygame.Rect(sx, rect.y + 8, max(2, ex - sx), rect.height - 16)
+            hl_surface = pygame.Surface((hl_rect.width, hl_rect.height), pygame.SRCALPHA)
+            hl_surface.fill((accent_rgb[0], accent_rgb[1], accent_rgb[2], 125))
+            surface.blit(hl_surface, (hl_rect.x, hl_rect.y))
+
+        if self.text != "":
+            t_surf = font.render(self.text, True, WHITE)
+            surface.blit(t_surf, (self.text_x, text_y))
+
+        # Blinking caret when active
+        if self.focused and int(time.time() * 2) % 2 == 0:
+            caret_x = self.text_x + font.size(self.text[: self.cursor])[0]
+            caret_x = min(caret_x, rect.right - pad_x)
+            pygame.draw.line(surface, accent_rgb, (caret_x, rect.y + 10), (caret_x, rect.bottom - 10), 2)
+
+
 # Draws the top brand header shared by screens
 def draw_header(surface, width, logo_small, fonts, accent_rgb, center_content=None, right_button=None, mouse_pos=(0, 0)):
     bar_rect = pygame.Rect(0, 0, width, 72)
@@ -293,18 +576,29 @@ def draw_header(surface, width, logo_small, fonts, accent_rgb, center_content=No
 
     if center_content is not None:
         score, lives = center_content
-        score_box = pygame.Rect(width // 2 - 140, 14, 130, 44)
-        lives_box = pygame.Rect(width // 2 + 10, 14, 130, 44)
-        for box, lbl, val, val_color in [
-            (score_box, "SCORE", str(score), accent_rgb),
-            (lives_box, "LIVES", str(lives), WHITE),
-        ]:
-            pygame.draw.rect(surface, PANEL_COLOR, box, border_radius=22)
-            pygame.draw.rect(surface, LINE_COLOR, box, width=1, border_radius=22)
-            l_surf = fonts["eyebrow"].render(lbl, True, TEXT_MUTED)
-            v_surf = fonts["body_bold"].render(val, True, val_color)
-            surface.blit(l_surf, (box.x + 18, box.centery - l_surf.get_height() // 2))
-            surface.blit(v_surf, (box.right - v_surf.get_width() - 18, box.centery - v_surf.get_height() // 2))
+        score_box = pygame.Rect(width // 2 - 165, 14, 134, 44)
+        lives_box = pygame.Rect(width // 2 - 17, 14, 178, 44)
+
+        # Score pill
+        pygame.draw.rect(surface, PANEL_COLOR, score_box, border_radius=22)
+        pygame.draw.rect(surface, LINE_COLOR, score_box, width=1, border_radius=22)
+        s_lbl = fonts["eyebrow"].render("SCORE", True, TEXT_MUTED)
+        s_val = fonts["body_bold"].render(str(score), True, accent_rgb)
+        surface.blit(s_lbl, (score_box.x + 18, score_box.centery - s_lbl.get_height() // 2))
+        surface.blit(s_val, (score_box.right - s_val.get_width() - 18, score_box.centery - s_val.get_height() // 2))
+
+        # Lives pill with 3 heart icons
+        pygame.draw.rect(surface, PANEL_COLOR, lives_box, border_radius=22)
+        pygame.draw.rect(surface, LINE_COLOR, lives_box, width=1, border_radius=22)
+        l_lbl = fonts["eyebrow"].render("LIVES", True, TEXT_MUTED)
+        surface.blit(l_lbl, (lives_box.x + 18, lives_box.centery - l_lbl.get_height() // 2))
+
+        max_lives = 3
+        heart_start_x = lives_box.x + 86
+        for i in range(max_lives):
+            hx = heart_start_x + i * 30
+            hy = lives_box.centery
+            draw_heart(surface, hx, hy, 22, i < lives, DANGER, (90, 90, 90))
 
     pause_rect = None
     if right_button is not None:

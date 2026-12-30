@@ -287,7 +287,7 @@ def draw_instructions_screen(surface, width, height, fonts, accent_rgb, logo_sma
 
 
 # Draws the Player Name popup over the current screen
-def draw_name_modal(surface, width, height, fonts, accent_rgb, accent_hover, name_text, error_text, difficulty, map_name, mouse_pos):
+def draw_name_modal(surface, width, height, fonts, accent_rgb, accent_hover, name_box, error_text, difficulty, map_name, mouse_pos):
     dim = pygame.Surface((width, height), pygame.SRCALPHA)
     dim.fill((8, 8, 8, 190))
     surface.blit(dim, (0, 0))
@@ -307,12 +307,7 @@ def draw_name_modal(surface, width, height, fonts, accent_rgb, accent_hover, nam
     surface.blit(fonts["eyebrow"].render("PLAYER NAME", True, TEXT_MUTED), (modal.x + 32, modal.y + 156))
     input_rect = pygame.Rect(modal.x + 32, modal.y + 178, modal.width - 64, 48)
     border_col = DANGER if error_text else accent_rgb
-    pygame.draw.rect(surface, (20, 20, 20), input_rect, border_radius=24)
-    pygame.draw.rect(surface, border_col, input_rect, width=2, border_radius=24)
-
-    shown = name_text if name_text != "" else "e.g. Alex"
-    text_col = WHITE if name_text != "" else TEXT_MUTED
-    surface.blit(fonts["body"].render(shown, True, text_col), (input_rect.x + 20, input_rect.y + 11))
+    name_box.draw(surface, input_rect, fonts["body"], "e.g. Alex", border_col, accent_rgb, radius=24, pad_x=20)
 
     if error_text:
         surface.blit(fonts["small"].render(error_text, True, DANGER), (modal.x + 36, input_rect.bottom + 6))
@@ -322,7 +317,7 @@ def draw_name_modal(surface, width, height, fonts, accent_rgb, accent_hover, nam
     draw_button(surface, start_rect, "Start Game", fonts["small_bold"], mouse_pos, accent_rgb, accent_hover, primary=True, arrow="right")
     draw_button(surface, cancel_rect, "Cancel", fonts["small_bold"], mouse_pos, accent_rgb, accent_hover, primary=False)
 
-    return {"start": start_rect, "cancel": cancel_rect}
+    return {"start": start_rect, "cancel": cancel_rect, "name_input": input_rect}
 
 
 # Draws the Full-Screen Gameplay Screen
@@ -580,7 +575,7 @@ def draw_leaderboard_screen(surface, width, height, fonts, accent_rgb, accent_ho
 
 
 # Draws the Settings Screen with live preview board
-def draw_settings_screen(surface, width, height, fonts, draft, accent_rgb, accent_hover, logo_small, mouse_pos):
+def draw_settings_screen(surface, width, height, fonts, draft, name_box, accent_rgb, accent_hover, logo_small, mouse_pos):
     surface.fill(BG_COLOR)
     brand_rect, _ = draw_header(surface, width, logo_small, fonts, accent_rgb)
 
@@ -686,10 +681,7 @@ def draw_settings_screen(surface, width, height, fonts, draft, accent_rgb, accen
     pygame.draw.circle(surface, accent_rgb, (s_card.x + 34, ry + 12), 5)
     surface.blit(fonts["body_bold"].render("Player Name", True, WHITE), (s_card.x + 48, ry))
     name_rect = pygame.Rect(s_card.x + 48, ry + 34, s_card.width - 84, 44)
-    pygame.draw.rect(surface, (20, 20, 20), name_rect, border_radius=14)
-    pygame.draw.rect(surface, accent_rgb, name_rect, width=1, border_radius=14)
-    shown = draft["player_name"] if draft["player_name"] != "" else "Player"
-    surface.blit(fonts["body"].render(shown, True, WHITE if draft["player_name"] != "" else TEXT_MUTED), (name_rect.x + 16, name_rect.y + 10))
+    name_box.draw(surface, name_rect, fonts["body"], "Player", accent_rgb, accent_rgb, radius=14, pad_x=16)
     buttons["name_input"] = name_rect
 
     # Save / Cancel buttons

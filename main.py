@@ -38,7 +38,7 @@ from src.screens.screens import (
     draw_settings_screen,
     draw_welcome_screen,
 )
-from src.screens.widgets import load_font
+from src.screens.widgets import TextInput, load_font
 
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 760
@@ -99,6 +99,7 @@ def create_fonts():
 
 def main():
     pygame.init()
+    pygame.key.set_repeat(350, 45)
     screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
     pygame.display.set_caption("SNAKE")
     clock = pygame.time.Clock()
@@ -109,7 +110,7 @@ def main():
 
     # Screen UI state
     show_name_modal = False
-    name_input = ""
+    name_box = TextInput("", max_length=18)
     name_error = ""
 
     show_filters = False
@@ -117,7 +118,7 @@ def main():
     map_filter = "All"
 
     settings_draft = game.settings.to_dict()
-    editing_settings_name = False
+    settings_name_box = TextInput(settings_draft["player_name"], max_length=18)
 
     celebration_start = 0.0
     confetti = []
@@ -142,22 +143,21 @@ def main():
                 if show_name_modal:
                     if event.key == pygame.K_ESCAPE:
                         show_name_modal = False
+                        name_box.focused = False
                         name_error = ""
                     elif event.key == pygame.K_RETURN:
-                        cleaned = name_input.strip()
+                        cleaned = name_box.text.strip()
                         if cleaned == "":
                             name_error = "Enter your name to start playing."
                         else:
                             game.set_player_name(cleaned)
                             show_name_modal = False
+                            name_box.focused = False
                             name_error = ""
                             game.start_new_game()
-                    elif event.key == pygame.K_BACKSPACE:
-                        name_input = name_input[:-1]
-                        name_error = ""
-                    elif len(name_input) < 18 and event.unicode.isprintable():
-                        name_input = name_input + event.unicode
-                        name_error = ""
+                    else:
+                        if name_box.handle_key(event):
+                            name_error = ""
                     continue
 
                 if game.current_screen == SCREEN_WELCOME:
@@ -190,30 +190,50 @@ def main():
                     if event.key in (pygame.K_RETURN, pygame.K_r):
                         game.start_new_game()
 
-                elif game.current_screen == SCREEN_SETTINGS and editing_settings_name:
+                elif game.current_screen == SCREEN_SETTINGS and settings_name_box.focused:
                     if event.key in (pygame.K_ESCAPE, pygame.K_RETURN):
-                        editing_settings_name = False
-                    elif event.key == pygame.K_BACKSPACE:
-                        settings_draft["player_name"] = settings_draft["player_name"][:-1]
-                    elif len(settings_draft["player_name"]) < 18 and event.unicode.isprintable():
-                        settings_draft["player_name"] = settings_draft["player_name"] + event.unicode
+                        settings_name_box.focused = False
+                        settings_name_box.select_anchor = None
+                    else:
+                        settings_name_box.handle_key(event)
+                        settings_draft["player_name"] = settings_name_box.text
+
+            elif event.type == pygame.MOUSEMOTION:
+                if show_name_modal:
+                    name_box.handle_mouse_drag(event.pos, fonts["body"])
+                elif game.current_screen == SCREEN_SETTINGS:
+                    settings_name_box.handle_mouse_drag(event.pos, fonts["body"])
+
+            elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                if show_name_modal:
+                    name_box.handle_mouse_up()
+                elif game.current_screen == SCREEN_SETTINGS:
+                    settings_name_box.handle_mouse_up()
 
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 pos = event.pos
 
                 if show_name_modal:
-                    if "start" in buttons and buttons["start"].collidepoint(pos):
-                        cleaned = name_input.strip()
+                    if buttons.get("name_input") and buttons["name_input"].collidepoint(pos):
+                        name_box.handle_mouse_down(pos, fonts["body"])
+                    elif "start" in buttons and buttons["start"].collidepoint(pos):
+                        cleaned = name_box.text.strip()
                         if cleaned == "":
                             name_error = "Enter your name to start playing."
+                            name_box.focused = True
                         else:
                             game.set_player_name(cleaned)
                             show_name_modal = False
+                            name_box.focused = False
                             name_error = ""
                             game.start_new_game()
                     elif "cancel" in buttons and buttons["cancel"].collidepoint(pos):
                         show_name_modal = False
+                        name_box.focused = False
                         name_error = ""
+                    else:
+                        name_box.focused = False
+                        name_box.select_anchor = None
                     continue
 
                 if game.current_screen == SCREEN_WELCOME:
@@ -228,7 +248,9 @@ def main():
                     if buttons.get("play") and buttons["play"].collidepoint(pos):
                         game.settings.play_click()
                         show_name_modal = True
-                        name_input = "" if game.player.name == "Player" else game.player.name
+                        initial = "" if game.player.name == "Player" else game.player.name
+                        name_box.set_text(initial, select_all=True)
+                        name_box.focused = True
                         name_error = ""
                     elif buttons.get("instructions") and buttons["instructions"].collidepoint(pos):
                         game.navigate(SCREEN_INSTRUCTIONS)
@@ -236,7 +258,8 @@ def main():
                         game.navigate(SCREEN_LEADERBOARD)
                     elif buttons.get("settings") and buttons["settings"].collidepoint(pos):
                         settings_draft = game.settings.to_dict()
-                        editing_settings_name = False
+                        settings_name_box.set_text(settings_draft["player_name"], select_all=False)
+                        settings_name_box.focused = False
                         game.navigate(SCREEN_SETTINGS)
                     elif buttons.get("exit") and buttons["exit"].collidepoint(pos):
                         game.navigate(SCREEN_WELCOME)
@@ -294,34 +317,37 @@ def main():
                             map_filter = map_name
 
                 elif game.current_screen == SCREEN_SETTINGS:
-                    editing_settings_name = False
                     if buttons.get("name_input") and buttons["name_input"].collidepoint(pos):
-                        editing_settings_name = True
-                    elif buttons.get("toggle_sound") and buttons["toggle_sound"].collidepoint(pos):
-                        settings_draft["sound_enabled"] = not settings_draft["sound_enabled"]
-                    elif buttons.get("save") and buttons["save"].collidepoint(pos):
-                        game.settings.update(settings_draft)
-                        game.player.set_name(game.settings.player_name)
-                        game.navigate(SCREEN_MENU)
-                    elif (
-                        (buttons.get("cancel") and buttons["cancel"].collidepoint(pos))
-                        or (buttons.get("back") and buttons["back"].collidepoint(pos))
-                        or (buttons.get("brand") and buttons["brand"].collidepoint(pos))
-                    ):
-                        game.navigate(SCREEN_MENU)
+                        settings_name_box.handle_mouse_down(pos, fonts["body"])
                     else:
-                        for diff in DIFFICULTIES:
-                            key = "diff_" + diff
-                            if buttons.get(key) and buttons[key].collidepoint(pos):
-                                settings_draft["difficulty"] = diff
-                        for map_name in MAPS:
-                            key = "map_" + map_name
-                            if buttons.get(key) and buttons[key].collidepoint(pos):
-                                settings_draft["map"] = map_name
-                        for swatch in SNAKE_COLORS:
-                            key = "color_" + swatch["value"]
-                            if buttons.get(key) and buttons[key].collidepoint(pos):
-                                settings_draft["snake_color"] = swatch["value"]
+                        settings_name_box.focused = False
+                        settings_name_box.select_anchor = None
+                        if buttons.get("toggle_sound") and buttons["toggle_sound"].collidepoint(pos):
+                            settings_draft["sound_enabled"] = not settings_draft["sound_enabled"]
+                        elif buttons.get("save") and buttons["save"].collidepoint(pos):
+                            settings_draft["player_name"] = settings_name_box.text
+                            game.settings.update(settings_draft)
+                            game.player.set_name(game.settings.player_name)
+                            game.navigate(SCREEN_MENU)
+                        elif (
+                            (buttons.get("cancel") and buttons["cancel"].collidepoint(pos))
+                            or (buttons.get("back") and buttons["back"].collidepoint(pos))
+                            or (buttons.get("brand") and buttons["brand"].collidepoint(pos))
+                        ):
+                            game.navigate(SCREEN_MENU)
+                        else:
+                            for diff in DIFFICULTIES:
+                                key = "diff_" + diff
+                                if buttons.get(key) and buttons[key].collidepoint(pos):
+                                    settings_draft["difficulty"] = diff
+                            for map_name in MAPS:
+                                key = "map_" + map_name
+                                if buttons.get(key) and buttons[key].collidepoint(pos):
+                                    settings_draft["map"] = map_name
+                            for swatch in SNAKE_COLORS:
+                                key = "color_" + swatch["value"]
+                                if buttons.get(key) and buttons[key].collidepoint(pos):
+                                    settings_draft["snake_color"] = swatch["value"]
 
         # Update active gameplay tick
         if game.current_screen == SCREEN_GAME:
@@ -354,7 +380,7 @@ def main():
                     fonts,
                     accent_rgb,
                     accent_hover,
-                    name_input,
+                    name_box,
                     name_error,
                     game.settings.difficulty,
                     game.settings.map,
@@ -417,6 +443,7 @@ def main():
                 WINDOW_HEIGHT,
                 fonts,
                 settings_draft,
+                settings_name_box,
                 accent_rgb,
                 accent_hover,
                 logo_small,
