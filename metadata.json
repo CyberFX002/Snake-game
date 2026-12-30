@@ -1,0 +1,4 @@
+{
+  "name": "Snake Game",
+  "description": "Snake Game (SEN 301 OOAD Project) ported from Python/Pygame to a browser-playable web app with leaderboard, levels, and settings."
+}
