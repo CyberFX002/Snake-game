@@ -19,10 +19,21 @@ class Game:
     def __init__(self):
         self.leaderboard = Leaderboard()
         self.settings = Settings()
-        self.player = Player(self.settings.player_name, self.leaderboard.get_top_score())
+        # Tracks each player's own best score in memory (starts at 0 for new names)
+        self.player_best_scores = {}
+        self.player = Player(self.settings.player_name, 0)
         self.current_screen = SCREEN_WELCOME
-        self.session = GameSession(self.settings, self.leaderboard.get_top_score())
+        self.session = GameSession(self.settings, 0)
         self.last_summary = None
+
+    def get_player_key(self, name):
+        return str(name).strip().lower()
+
+    def get_player_best(self, name):
+        key = self.get_player_key(name)
+        if key in self.player_best_scores:
+            return self.player_best_scores[key]
+        return 0
 
     def navigate(self, screen):
         self.settings.play_click()
@@ -30,7 +41,9 @@ class Game:
 
     def start_new_game(self):
         self.settings.play_click()
-        self.session.reset(self.leaderboard.get_top_score())
+        my_best = self.get_player_best(self.player.name)
+        self.player.best_score = my_best
+        self.session.reset(my_best)
         self.last_summary = None
         self.current_screen = SCREEN_GAME
 
@@ -49,15 +62,24 @@ class Game:
         self.current_screen = SCREEN_GAME
 
     def set_player_name(self, name):
-        self.player.set_name(name)
+        clean_name = self.player.clean_name(name)
+        my_best = self.get_player_best(clean_name)
+        self.player.set_name(clean_name, my_best)
         self.settings.update({"player_name": self.player.name})
 
     def finish_session(self):
         score = self.session.score_manager.score
         food_eaten = self.session.score_manager.food_eaten
-        prev_top = self.leaderboard.get_top_score()
+        key = self.get_player_key(self.player.name)
+        prev_best = self.get_player_best(self.player.name)
 
-        self.player.record_game(score)
+        self.player.best_score = prev_best
+        is_new_high = self.player.record_game(score) and score > 0
+        if score > prev_best:
+            self.player_best_scores[key] = score
+        elif key not in self.player_best_scores:
+            self.player_best_scores[key] = 0
+
         self.leaderboard.add_score(
             self.player.name,
             score,
@@ -65,8 +87,7 @@ class Game:
             self.settings.map,
         )
 
-        updated_top = self.leaderboard.get_top_score()
-        is_new_high = score > prev_top and score > 0
+        my_best = self.get_player_best(self.player.name)
 
         result_message = "Good Try"
         if self.session.status == VICTORY:
@@ -84,7 +105,7 @@ class Game:
 
         summary = {
             "score": score,
-            "high_score": max(score, updated_top),
+            "high_score": my_best,
             "lives_left": self.session.lives,
             "food_eaten": food_eaten,
             "difficulty": self.settings.difficulty,

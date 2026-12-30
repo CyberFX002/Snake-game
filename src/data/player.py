@@ -12,8 +12,10 @@ class Player:
             return "Player"
         return text
 
-    def set_name(self, name):
+    def set_name(self, name, best_score=0):
         self.name = self.clean_name(name)
+        self.best_score = best_score
+        self.last_score = 0
 
     def record_game(self, score):
         self.games_played = self.games_played + 1

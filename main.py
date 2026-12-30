@@ -327,7 +327,7 @@ def main():
                         elif buttons.get("save") and buttons["save"].collidepoint(pos):
                             settings_draft["player_name"] = settings_name_box.text
                             game.settings.update(settings_draft)
-                            game.player.set_name(game.settings.player_name)
+                            game.set_player_name(game.settings.player_name)
                             game.navigate(SCREEN_MENU)
                         elif (
                             (buttons.get("cancel") and buttons["cancel"].collidepoint(pos))
