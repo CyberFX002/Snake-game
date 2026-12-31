@@ -6,7 +6,13 @@ from src.data.game_data import SEED_SCORES, format_display_date
 MAX_ENTRIES = 10
 
 
+# Helper function used to sort scores from highest to lowest
+def get_score(entry):
+    return entry["score"]
+
+
 # Handles top 10 leaderboard scores in memory only
+# Backend note: load and save entries here when connecting a database
 class Leaderboard:
     def __init__(self):
         self.entries = []
@@ -18,7 +24,7 @@ class Leaderboard:
         copy = []
         for item in items:
             copy.append(item)
-        copy.sort(key=lambda entry: entry["score"], reverse=True)
+        copy.sort(key=get_score, reverse=True)
         return copy[:MAX_ENTRIES]
 
     def get_entries(self, difficulty_filter="All", map_filter="All"):

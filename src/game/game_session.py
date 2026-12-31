@@ -18,9 +18,9 @@ INITIAL_LIVES = 3
 class GameSession:
     def __init__(self, settings, initial_high_score):
         self.settings = settings
-        self.board = GameBoard(18, 18)
+        self.board = GameBoard(20, 20)
         self.board.load_map(settings.map)
-        self.snake = Snake(9, 11, 4)
+        self.snake = Snake(10, 12, 4)
         self.food = Food()
         self.active_bonus = None
         self.score_manager = ScoreManager(initial_high_score)
@@ -39,20 +39,20 @@ class GameSession:
             length = 4
         if length > 6:
             length = 6
-        self.snake.reset(9, 11, length)
+        self.snake.reset(10, 12, length)
         if (
-            self.board.is_obstacle(9, 11)
-            or self.board.is_obstacle(8, 11)
-            or self.board.is_obstacle(7, 11)
+            self.board.is_obstacle(10, 12)
+            or self.board.is_obstacle(9, 12)
+            or self.board.is_obstacle(8, 12)
         ):
-            self.snake.reset(9, 9, 4)
+            self.snake.reset(10, 10, 4)
         now = time.time()
         self.last_tick_time = now + 0.26
         self.hit_flash_until = now + 0.45
 
     def reset(self, initial_high_score):
         self.board.load_map(self.settings.map)
-        self.snake.reset(9, 11, 4)
+        self.snake.reset(10, 12, 4)
         self.score_manager.reset(initial_high_score)
         self.level_manager.reset(self.settings.difficulty)
         self.lives = INITIAL_LIVES

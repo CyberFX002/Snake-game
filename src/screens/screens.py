@@ -30,8 +30,8 @@ from src.screens.widgets import (
 
 # Preview board used on the main menu
 MENU_BOARD_STATE = {
-    "cols": 18,
-    "rows": 18,
+    "cols": 20,
+    "rows": 20,
     "direction": UP,
     "segments": [
         (11, 5), (11, 6), (11, 7), (10, 7), (9, 7), (8, 7),
@@ -49,8 +49,8 @@ MENU_BOARD_STATE = {
 
 # Guide board used on the instructions screen
 GUIDE_BOARD_STATE = {
-    "cols": 18,
-    "rows": 18,
+    "cols": 20,
+    "rows": 20,
     "direction": RIGHT,
     "segments": [
         (10, 7), (9, 7), (8, 7), (7, 7), (6, 7), (6, 8),
@@ -69,11 +69,11 @@ GUIDE_BOARD_STATE = {
 
 # Builds a preview board matching the chosen map in settings
 def build_preview_board(map_name):
-    board = GameBoard(18, 18)
+    board = GameBoard(20, 20)
     board.load_map(map_name)
     return {
-        "cols": 18,
-        "rows": 18,
+        "cols": 20,
+        "rows": 20,
         "direction": RIGHT,
         "segments": [
             (10, 10), (9, 10), (8, 10), (7, 10), (6, 10),
@@ -93,7 +93,10 @@ def draw_wrapped_text(surface, text, font, color, x, y, max_width, line_gap=6):
     line = ""
     curr_y = y
     for word in words:
-        test = word if line == "" else line + " " + word
+        if line == "":
+            test = word
+        else:
+            test = line + " " + word
         if font.size(test)[0] <= max_width:
             line = test
         else:
@@ -306,8 +309,10 @@ def draw_name_modal(surface, width, height, fonts, accent_rgb, accent_hover, nam
 
     surface.blit(fonts["eyebrow"].render("PLAYER NAME", True, TEXT_MUTED), (modal.x + 32, modal.y + 156))
     input_rect = pygame.Rect(modal.x + 32, modal.y + 178, modal.width - 64, 48)
-    border_col = DANGER if error_text else accent_rgb
-    name_box.draw(surface, input_rect, fonts["body"], "e.g. Alex", border_col, accent_rgb, radius=24, pad_x=20)
+    border_col = accent_rgb
+    if error_text:
+        border_col = DANGER
+    name_box.draw(surface, input_rect, fonts["body"], "", border_col, accent_rgb, radius=24, pad_x=20)
 
     if error_text:
         surface.blit(fonts["small"].render(error_text, True, DANGER), (modal.x + 36, input_rect.bottom + 6))
@@ -426,9 +431,13 @@ def draw_high_score_screen(surface, width, height, fonts, accent_rgb, accent_hov
         sx = int(lead_x - (7 - idx) * 34)
         sy = int(track_y + math.sin(elapsed * 8.0 - idx * 0.7) * 14)
         is_head = idx == 7
-        size = 34 if is_head else 28
+        size = 28
+        radius = 9
+        if is_head:
+            size = 34
+            radius = 12
         seg_rect = pygame.Rect(sx - size // 2, sy - size // 2, size, size)
-        pygame.draw.rect(surface, accent_rgb, seg_rect, border_radius=12 if is_head else 9)
+        pygame.draw.rect(surface, accent_rgb, seg_rect, border_radius=radius)
         if is_head:
             pygame.draw.circle(surface, (17, 17, 17), (seg_rect.right - 9, seg_rect.y + 10), 3)
             pygame.draw.circle(surface, (17, 17, 17), (seg_rect.right - 9, seg_rect.bottom - 10), 3)
@@ -453,8 +462,12 @@ def draw_game_over_screen(surface, width, height, fonts, accent_rgb, accent_hove
     score_surf = fonts["big_score"].render(str(summary["score"]), True, WHITE)
     surface.blit(score_surf, (width // 2 - score_surf.get_width() // 2, 248))
 
-    chip_text = f"New High Score ({player_name})" if summary["new_high_score"] else f"{summary['difficulty']}  |  {summary['map']}"
-    chip_col = GOLD if summary["new_high_score"] else accent_rgb
+    if summary["new_high_score"]:
+        chip_text = f"New High Score ({player_name})"
+        chip_col = GOLD
+    else:
+        chip_text = f"{summary['difficulty']}  |  {summary['map']}"
+        chip_col = accent_rgb
     chip_w = max(240, fonts["small_bold"].size(chip_text)[0] + 40)
     chip_rect = pygame.Rect(width // 2 - chip_w // 2, 376, chip_w, 36)
     pygame.draw.rect(surface, PANEL_COLOR, chip_rect, border_radius=18)
@@ -476,8 +489,13 @@ def draw_game_over_screen(surface, width, height, fonts, accent_rgb, accent_hove
         draw_card(surface, rect)
         ls = fonts["eyebrow"].render(lbl, True, TEXT_MUTED)
         surface.blit(ls, (rect.centerx - ls.get_width() // 2, rect.y + 22))
-        val_font = fonts["body_bold"] if i == 2 else fonts["heading"]
-        vs = val_font.render(val, True, accent_rgb if i == 0 else WHITE)
+        val_font = fonts["heading"]
+        if i == 2:
+            val_font = fonts["body_bold"]
+        val_color = WHITE
+        if i == 0:
+            val_color = accent_rgb
+        vs = val_font.render(val, True, val_color)
         surface.blit(vs, (rect.centerx - vs.get_width() // 2, rect.y + 52))
 
     again_rect = pygame.Rect(width // 2 - 220, 594, 210, 56)
@@ -505,7 +523,10 @@ def draw_leaderboard_screen(surface, width, height, fonts, accent_rgb, accent_ho
     surface.blit(h2, (left_x + h1.get_width(), 162))
 
     filter_btn = pygame.Rect(width - 230, 154, 150, 48)
-    draw_button(surface, filter_btn, "Hide Filters" if show_filters else "Filter", fonts["small_bold"], mouse_pos, accent_rgb, accent_hover, primary=not show_filters)
+    filter_label = "Filter"
+    if show_filters:
+        filter_label = "Hide Filters"
+    draw_button(surface, filter_btn, filter_label, fonts["small_bold"], mouse_pos, accent_rgb, accent_hover, primary=not show_filters)
 
     buttons = {"brand": brand_rect, "back": back_rect, "toggle_filter": filter_btn}
     table_top = 232
@@ -524,7 +545,9 @@ def draw_leaderboard_screen(surface, width, height, fonts, accent_rgb, accent_ho
         surface.blit(fonts["eyebrow"].render("MAP", True, TEXT_MUTED), (fcard.x + 480, fcard.y + 12))
         mx = fcard.x + 480
         for map_name in ["All"] + MAPS:
-            w = 108 if map_name == "Neo Grid" else 90
+            w = 90
+            if map_name == "Neo Grid":
+                w = 108
             rect = pygame.Rect(mx, fcard.y + 34, w, 34)
             draw_chip(surface, rect, map_name, fonts["small_bold"], map_filter == map_name, mouse_pos, accent_rgb)
             buttons["map_" + map_name] = rect
@@ -558,7 +581,9 @@ def draw_leaderboard_screen(surface, width, height, fonts, accent_rgb, accent_ho
             if idx == 0:
                 hl = pygame.Rect(table_rect.x + 12, ry, table_rect.width - 24, row_h - 2)
                 pygame.draw.rect(surface, (accent_rgb[0] // 8 + 16, accent_rgb[1] // 8 + 16, accent_rgb[2] // 8 + 16), hl, border_radius=10)
-            row_col = accent_rgb if idx == 0 else WHITE
+            row_col = WHITE
+            if idx == 0:
+                row_col = accent_rgb
             values = [
                 str(idx + 1).zfill(2),
                 entry["player_name"],
@@ -568,8 +593,13 @@ def draw_leaderboard_screen(surface, width, height, fonts, accent_rgb, accent_ho
                 entry["date"],
             ]
             for c_idx, (_, cx) in enumerate(cols):
-                val_col = row_col if c_idx in (0, 2) else TEXT_SOFT
-                surface.blit(fonts["small_bold" if c_idx in (0, 1, 2) else "small"].render(values[c_idx], True, val_col), (table_rect.x + cx, ry + 8))
+                val_col = TEXT_SOFT
+                if c_idx == 0 or c_idx == 2:
+                    val_col = row_col
+                cell_font = fonts["small"]
+                if c_idx == 0 or c_idx == 1 or c_idx == 2:
+                    cell_font = fonts["small_bold"]
+                surface.blit(cell_font.render(values[c_idx], True, val_col), (table_rect.x + cx, ry + 8))
 
     return buttons
 
@@ -607,7 +637,9 @@ def draw_settings_screen(surface, width, height, fonts, draft, name_box, accent_
     p_board = pygame.Rect(p_card.x + 20, p_card.y + 20, 350, 340)
     draw_board(surface, p_board, build_preview_board(draft["map"]), accent_rgb)
 
-    sound_label = "SOUND ON" if draft["sound_enabled"] else "MUTED"
+    sound_label = "MUTED"
+    if draft["sound_enabled"]:
+        sound_label = "SOUND ON"
     surface.blit(fonts["eyebrow"].render(draft["map"].upper(), True, TEXT_SOFT), (p_card.x + 22, p_card.bottom - 32))
     mid = fonts["eyebrow"].render(draft["difficulty"].upper(), True, accent_rgb)
     surface.blit(mid, (p_card.centerx - mid.get_width() // 2, p_card.bottom - 32))
@@ -626,9 +658,16 @@ def draw_settings_screen(surface, width, height, fonts, draft, name_box, accent_
     surface.blit(fonts["body_bold"].render("Sound", True, WHITE), (s_card.x + 48, ry))
     surface.blit(fonts["small"].render("Turn music and sound effects on or off", True, TEXT_MUTED), (s_card.x + 48, ry + 24))
     toggle_rect = pygame.Rect(s_card.right - 96, ry + 6, 64, 34)
-    pygame.draw.rect(surface, accent_rgb if draft["sound_enabled"] else (58, 58, 58), toggle_rect, border_radius=17)
-    knob_x = toggle_rect.right - 17 if draft["sound_enabled"] else toggle_rect.x + 17
-    pygame.draw.circle(surface, (17, 17, 17) if draft["sound_enabled"] else WHITE, (knob_x, toggle_rect.centery), 12)
+    if draft["sound_enabled"]:
+        track_color = accent_rgb
+        knob_x = toggle_rect.right - 17
+        knob_color = (17, 17, 17)
+    else:
+        track_color = (58, 58, 58)
+        knob_x = toggle_rect.x + 17
+        knob_color = WHITE
+    pygame.draw.rect(surface, track_color, toggle_rect, border_radius=17)
+    pygame.draw.circle(surface, knob_color, (knob_x, toggle_rect.centery), 12)
     buttons["toggle_sound"] = toggle_rect
 
     ry = ry + 84

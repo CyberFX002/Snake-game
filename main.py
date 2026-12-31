@@ -248,8 +248,7 @@ def main():
                     if buttons.get("play") and buttons["play"].collidepoint(pos):
                         game.settings.play_click()
                         show_name_modal = True
-                        initial = "" if game.player.name == "Player" else game.player.name
-                        name_box.set_text(initial, select_all=True)
+                        name_box.set_text("", select_all=False)
                         name_box.focused = True
                         name_error = ""
                     elif buttons.get("instructions") and buttons["instructions"].collidepoint(pos):

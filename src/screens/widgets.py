@@ -120,15 +120,23 @@ def draw_button(
 ):
     hovered = rect.collidepoint(mouse_pos)
     if primary:
-        fill = accent_hover if hovered else accent_rgb
+        if hovered:
+            fill = accent_hover
+            border = accent_hover
+        else:
+            fill = accent_rgb
+            border = accent_rgb
         stripe = (255, 255, 255, 36)
-        border = accent_hover if hovered else accent_rgb
         text_color = (17, 17, 17)
         eye_color = accent_rgb
     else:
-        fill = (38, 38, 38) if hovered else CARD_COLOR
+        if hovered:
+            fill = (38, 38, 38)
+            border = accent_rgb
+        else:
+            fill = CARD_COLOR
+            border = LINE_COLOR
         stripe = (accent_rgb[0], accent_rgb[1], accent_rgb[2], 24)
-        border = accent_rgb if hovered else LINE_COLOR
         text_color = WHITE
         eye_color = (17, 17, 17)
 
@@ -138,13 +146,18 @@ def draw_button(
         # Small dot next to menu label
         pip_x = rect.x + 24
         pip_y = rect.centery
-        pip_color = (17, 17, 17) if primary else accent_rgb
+        if primary:
+            pip_color = (17, 17, 17)
+        else:
+            pip_color = accent_rgb
         pygame.draw.circle(surface, pip_color, (pip_x, pip_y), 5)
         label = font.render(text, True, text_color)
         surface.blit(label, (pip_x + 16, rect.centery - label.get_height() // 2))
     else:
         label = font.render(text, True, text_color)
-        offset = 10 if arrow else 0
+        offset = 0
+        if arrow:
+            offset = 10
         surface.blit(label, (rect.centerx - label.get_width() // 2 - offset, rect.centery - label.get_height() // 2))
 
     if arrow is not None:
@@ -162,9 +175,13 @@ def draw_chip(surface, rect, text, font, active, mouse_pos, accent_rgb):
         text_color = (17, 17, 17)
         border = accent_rgb
     else:
-        fill = (36, 36, 36) if hovered else PANEL_COLOR
+        if hovered:
+            fill = (36, 36, 36)
+            border = accent_rgb
+        else:
+            fill = PANEL_COLOR
+            border = LINE_COLOR
         text_color = WHITE
-        border = accent_rgb if hovered else LINE_COLOR
 
     pygame.draw.rect(surface, fill, rect, border_radius=rect.height // 2)
     pygame.draw.rect(surface, border, rect, width=2, border_radius=rect.height // 2)
@@ -182,14 +199,16 @@ def draw_card(surface, rect, accent_rgb=None, top_bar=False):
         pygame.draw.rect(surface, accent_rgb, bar_rect, border_radius=2)
 
 
-# Draws the live 18x18 game board with grid, obstacles, food and snake
+# Draws the live 20x20 game board with grid, obstacles, food and snake
 def draw_board(surface, rect, state, snake_rgb):
     cols = state["cols"]
     rows = state["rows"]
     cell_w = rect.width / cols
     cell_h = rect.height / rows
 
-    border_color = DANGER if state.get("hit_flash") else (56, 56, 56)
+    border_color = (56, 56, 56)
+    if state.get("hit_flash"):
+        border_color = DANGER
     pygame.draw.rect(surface, (14, 14, 14), rect, border_radius=16)
 
     # Subtle grid lines
@@ -234,7 +253,11 @@ def draw_board(surface, rect, state, snake_rgb):
     for idx in range(len(segments) - 1, -1, -1):
         seg = segments[idx]
         is_head = idx == 0
-        pad = 1 if is_head else 2
+        pad = 2
+        radius = 6
+        if is_head:
+            pad = 1
+            radius = 8
         sx = int(rect.x + seg[0] * cell_w + pad)
         sy = int(rect.y + seg[1] * cell_h + pad)
         sw = max(4, int(cell_w - pad * 2))
@@ -250,7 +273,7 @@ def draw_board(surface, rect, state, snake_rgb):
                 int(BG_COLOR[2] + (snake_rgb[2] - BG_COLOR[2]) * fade),
             )
 
-        pygame.draw.rect(surface, color, (sx, sy, sw, sh), border_radius=8 if is_head else 6)
+        pygame.draw.rect(surface, color, (sx, sy, sw, sh), border_radius=radius)
 
         if is_head:
             eye_r = max(2, int(min(sw, sh) * 0.11))
@@ -409,8 +432,11 @@ class TextInput:
             raw = pygame.scrap.get(pygame.SCRAP_TEXT)
             if not raw:
                 return False
-            pasted = raw.decode("utf-8", errors="ignore").replace("\x00", "")
-            pasted = "".join(ch for ch in pasted if ch.isprintable())
+            raw_text = raw.decode("utf-8", errors="ignore").replace("\x00", "")
+            pasted = ""
+            for ch in raw_text:
+                if ch.isprintable():
+                    pasted = pasted + ch
             if pasted == "":
                 return False
             self.delete_selection()
@@ -520,17 +546,21 @@ class TextInput:
         self.last_rect = rect
         self.text_x = rect.x + pad_x
 
+        border_width = 1
+        if self.focused:
+            border_width = 2
         pygame.draw.rect(surface, (20, 20, 20), rect, border_radius=radius)
-        pygame.draw.rect(surface, border_color, rect, width=2 if self.focused else 1, border_radius=radius)
+        pygame.draw.rect(surface, border_color, rect, width=border_width, border_radius=radius)
 
         text_y = rect.centery - font.get_height() // 2
 
         if self.text == "" and not self.focused:
-            p_surf = font.render(placeholder, True, TEXT_MUTED)
-            surface.blit(p_surf, (self.text_x, text_y))
+            if placeholder != "":
+                p_surf = font.render(placeholder, True, TEXT_MUTED)
+                surface.blit(p_surf, (self.text_x, text_y))
             return
 
-        if self.text == "":
+        if self.text == "" and placeholder != "":
             p_surf = font.render(placeholder, True, (110, 110, 110))
             surface.blit(p_surf, (self.text_x, text_y))
 
